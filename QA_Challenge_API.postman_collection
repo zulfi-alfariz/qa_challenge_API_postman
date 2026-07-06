@@ -1,0 +1,196 @@
+{
+  "info": {
+    "_postman_id": "c1b39956-ca2f-41a0-bd10-bf7dce5f29ea",
+    "name": "QA Challenge API",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_exporter_id": "38444781"
+  },
+  "item": [
+    {
+      "name": "login",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "// ambil response body dan jadikan format JSON\r",
+              "var jsonData = pm.response.json();\r",
+              "\r",
+              "// nilai \"token\" simpan ke dalam env (variabel = token)\r",
+              "pm.environment.set(\"token\", jsonData.token);\r",
+              "\r",
+              "console.log(\"Token berhasil ditangkap dan disimpan!\");"
+            ],
+            "type": "text/javascript",
+            "packages": {},
+            "requests": {}
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "raw",
+          "raw": "{\r\n    \"email\": \"{{email}}\",\r\n    \"password\": \"{{password}}\"\r\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/users/login",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "users",
+            "login"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "get invoice list",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "// mengambil variabel dari environment untuk membuat request dinamis\r",
+              "const baseUrl = pm.environment.get(\"baseUrl\");\r",
+              "const token = pm.environment.get(\"token\");\r",
+              "\r",
+              "// parse response List\r",
+              "const listData = pm.response.json();\r",
+              "\r",
+              "// ====================================================================\r",
+              "// GUARD CLAUSE: Pastikan request utama sukses sebelum menjalankan script\r",
+              "// ====================================================================\r",
+              "if (pm.response.code === 200) {\r",
+              "    const baseUrl = pm.environment.get(\"baseUrl\");\r",
+              "    const token = pm.environment.get(\"token\");\r",
+              "    const listData = pm.response.json();\r",
+              "\r",
+              "    console.log(\"Mulai membandingkan List vs Detail secara dinamis...\");\r",
+              "\r",
+              "    // 1. VALIDASI LIST VS DETAIL (Dengan Auto-Retry)\r",
+              "    listData.forEach(function(invoice) {\r",
+              "        const invId = invoice.id;\r",
+              "        const detailUrl = baseUrl + \"/invoices/\" + invId;\r",
+              "\r",
+              "        const getDetailRequest = {\r",
+              "            url: detailUrl,\r",
+              "            method: 'GET',\r",
+              "            header: {\r",
+              "                'Authorization': 'Bearer ' + token\r",
+              "            }\r",
+              "        };\r",
+              "\r",
+              "        function sendWithRetry(maxRetries) {\r",
+              "            pm.sendRequest(getDetailRequest, function (err, res) {\r",
+              "                if (err) {\r",
+              "                    console.error(\"Gagal menembak API Detail untuk \" + invId + \": \" + err);\r",
+              "                } else if (res.code === 500) {\r",
+              "                    if (maxRetries > 0) {\r",
+              "                        console.warn(\"Error 500 pada \" + invId + \". Retrying... (Sisa: \" + maxRetries + \")\");\r",
+              "                        setTimeout(function() {\r",
+              "                            sendWithRetry(maxRetries - 1);\r",
+              "                        }, 500); \r",
+              "                    } else {\r",
+              "                        console.error(\"❌ GAGAL: \" + invId + \" tetap Error 500 setelah maksimal retry.\");\r",
+              "                    }\r",
+              "                } else if (res.code === 200) {\r",
+              "                    const detailData = res.json();\r",
+              "                    \r",
+              "                    // Mendaftarkan hasil Total Amount ke tab Test Results\r",
+              "                    pm.test(\"Konsistensi Total Amount: \" + invId, function () {\r",
+              "                        pm.expect(invoice.totalAmount, \"Bug pada totalAmount!\").to.eql(detailData.totalAmount);\r",
+              "                    });\r",
+              "\r",
+              "                    // Mendaftarkan hasil Date ke tab Test Results\r",
+              "                    pm.test(\"Konsistensi Tanggal: \" + invId, function () {\r",
+              "                        pm.expect(invoice.date, \"Bug pada tanggal!\").to.eql(detailData.date);\r",
+              "                    });\r",
+              "                }\r",
+              "            });\r",
+              "        }\r",
+              "        sendWithRetry(3);\r",
+              "    });\r",
+              "\r",
+              "    // 2. AUDIT FORMAT TANGGAL ISO\r",
+              "    const isoDateRegex = /^\\d{4}-\\d{2}-\\d{2}$/;\r",
+              "\r",
+              "        listData.forEach(function(invoice) {\r",
+              "            pm.test(\"Format Tanggal ISO: \" + invoice.id, function () {\r",
+              "                // Mengecek apakah tanggal cocok dengan Regex YYYY-MM-DD\r",
+              "                const isFormatValid = isoDateRegex.test(invoice.date);\r",
+              "                \r",
+              "                // Jika gagal, akan mencetak pesan error beserta tanggal aslinya\r",
+              "                pm.expect(isFormatValid, \"Bug Format pada ID ini (\" + invoice.date + \")\").to.be.true;\r",
+              "            });\r",
+              "        });\r",
+              "\r",
+              "} else {\r",
+              "    // Jika request utama terkena jebakan 500, beri tahu user\r",
+              "    console.error(\"Request Utama (List) terkena Error 500! Silakan klik tombol 'Send' lagi.\");\r",
+              "}"
+            ],
+            "type": "text/javascript",
+            "packages": {},
+            "requests": {}
+          }
+        },
+        {
+          "listen": "prerequest",
+          "script": {
+            "exec": [
+              ""
+            ],
+            "type": "text/javascript",
+            "packages": {},
+            "requests": {}
+          }
+        }
+      ],
+      "protocolProfileBehavior": {
+        "disableBodyPruning": true
+      },
+      "request": {
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "method": "GET",
+        "header": [],
+        "body": {
+          "mode": "raw",
+          "raw": "// memastikan server tidak melempar error 500 (Flaky API)\r\npm.test(\"Status code is 200\", function () {\r\n    pm.response.to.have.status(200);\r\n});\r\n\r\n// audit klaim developer: \"No Null\"\r\npm.test(\"Audit: Tidak ada totalAmount yang Null\", function () {\r\n    var jsonData = pm.response.json();\r\n    var hasNull = false;\r\n    var nullIds = [];\r\n\r\n    jsonData.forEach(function(invoice) {\r\n        if (invoice.totalAmount === null) {\r\n            hasNull = true;\r\n            nullIds.push(invoice.id);\r\n        }\r\n    });\r\n\r\n    pm.expect(hasNull).to.be.false;\r\n    if (hasNull) {\r\n        console.error(\"Ditemukan totalAmount bernilai Null pada ID: \" + nullIds.join(\", \"));\r\n    }\r\n});",
+          "options": {
+            "raw": {
+              "language": "javascript"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/invoices",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "invoices"
+          ]
+        }
+      },
+      "response": []
+    }
+  ]
+}
